@@ -128,3 +128,21 @@ The pipeline runs all 9 steps and saves 8 plots to `outputs/`:
 ## Course
 
 **Semester 6 — Artificial Intelligence**
+
+## Reproduce the comparison
+
+Run `python benchmark.py` from the project root. It writes `benchmark.csv`.
+The graph stays fixed (seed 42, 300 synthetic nodes). Seeds 7, 21 and 42
+change the stratified label mask, walks and sampler. Each method sees the
+same 60 revealed labels per run. Accuracy uses only the 240 hidden nodes.
+
+| Method | Mean accuracy |
+| --- | ---: |
+| Most frequent revealed label | 20.00% |
+| Label propagation | 100.00% |
+| Gibbs posterior prediction | 88.06% |
+
+The sampler's final iteration diagnostic describes one draw. The benchmark
+scores its aggregated predictions. These results measure sensitivity to the
+mask and sampling on one strongly clustered graph. They do not estimate
+performance on real LinkedIn data.
