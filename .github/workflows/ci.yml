@@ -1,0 +1,58 @@
+name: Python checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.10"
+            dependencies: latest
+          - python: "3.13"
+            dependencies: latest
+          - python: "3.13"
+            dependencies: benchmark
+    name: Python ${{ matrix.python }} / ${{ matrix.dependencies }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            constraints-benchmark.txt
+            pyproject.toml
+      - name: Install package
+        run: |
+          if [ "${{ matrix.dependencies }}" = benchmark ]; then
+            python -m pip install -c constraints-benchmark.txt .
+          else
+            python -m pip install .
+          fi
+          python -m pip check
+      - name: Lint and check formatting
+        if: matrix.dependencies == 'benchmark'
+        run: |
+          python -m pip install ruff==0.17.8
+          ruff check .
+          ruff format --check .
+      - name: Verify installed package outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: python -c "from linkedin_walker.simulation import simulate, Settings"
+      - name: Run simulation and dashboard tests
+        run: python -m unittest discover -s tests -v
+      - name: Generate full CLI report
+        if: matrix.dependencies == 'benchmark'
+        run: |
+          python main.py --output-dir "$RUNNER_TEMP/report"
+          test "$(find "$RUNNER_TEMP/report" -name '*.png' -size +0c | wc -l)" -eq 9

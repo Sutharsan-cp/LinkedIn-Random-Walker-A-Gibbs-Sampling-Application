@@ -1,148 +1,100 @@
-# LinkedIn Random Walker: A Gibbs Sampling Application
+# LinkedIn Random Walker
 
-> **Homophily-Based Label Propagation via Gibbs Sampling on a Graph Dataset**
+How much can a network of connections tell us about people's professions? This
+project simulates five professional communities, hides a subset of job titles
+and compares Gibbs sampling with label propagation. All profiles are synthetic.
 
-An AI project that models a LinkedIn-like social network as a graph and uses **Gibbs Sampling (MCMC)** to infer unknown node labels (professional communities)The Gibbs Sampler correctly guessed the profession of **207 out of 240 hidden people**, just from looking at who they're connected to!
+![A simulated network colored by profession](docs/graph_true.png)
 
----
+## Run locally
 
-## Demo Results
+Use Python 3.10 or later. To reproduce the numbers below, use Python 3.13
+and the [benchmark constraints](constraints-benchmark.txt). Run these commands
+from the repository root.
 
-| Metric | Value |
-|---|---|
-| Graph | 300 nodes · 3,363 edges |
-| Homophily Index | 0.78 |
-| **Gibbs Sampler Accuracy** | **86.25%** |
-| Label Propagation Accuracy | 79.58% |
-| Macro F1 (Gibbs) | 0.86 |
-
----
-
-## Concept
-
-```
-LinkedIn Graph  →  Hide 80% labels  →  Gibbs Sampling  →  Predict labels
+```sh
+python -m venv .venv
 ```
 
-1. **Graph** — 300 users split into 5 professional communities (nodes = users, edges = connections)
-2. **Homophily** — intra-community edge probability (30%) >> inter-community (2%), mimicking real LinkedIn
-3. **Semi-supervised setup** — only 20% of labels are revealed; the rest are inferred
-4. **Gibbs Sampler** — iteratively samples each unknown node's label conditioned on its neighbors:
-   `P(label_i | neighbors) ∝ count(neighbors with label_i) + smoothing`
-5. **Random Walker** — enriches neighborhood statistics via graph traversal before sampling
-6. **Label Propagation** — simpler baseline using row-normalised adjacency matrix
+Activate with `.venv\Scripts\Activate.ps1` in PowerShell or
+`source .venv/bin/activate` on macOS and Linux. Then run
 
----
-
-## Project Structure
-
-```
-AI_PACKAGE/
-├── main.py                          # Entry point — runs full 9-step pipeline
-├── config.py                        # All tunable parameters
-├── requirements.txt
-├── graph/
-│   ├── graph_builder.py             # Stochastic Block Model graph (homophilic)
-│   └── dataset.py                   # Label masking + homophily index
-├── sampling/
-│   ├── random_walker.py             # Random walk + visit-frequency statistics
-│   └── gibbs_sampler.py             # Core Gibbs MCMC sampler
-├── propagation/
-│   └── label_propagation.py         # LP baseline (α·A_norm·Y + (1-α)·Y0)
-├── utils/
-│   ├── metrics.py                   # Accuracy, F1, confusion matrix, convergence
-│   └── visualizer.py                # 8 dark-themed matplotlib/seaborn plots
-├── outputs/                         # Auto-generated PNG visualizations
-└── EXPLANATION.md                   # Plain-English project explanation
+```sh
+python -m pip install -e .
+python -m streamlit run app.py
 ```
 
----
+For the reference environment, replace the install command with
+`python -m pip install -c constraints-benchmark.txt -e .` in a fresh Python 3.13
+environment. The package reads dependencies from [requirements.txt](requirements.txt).
 
-## Installation
+Open the local address printed by Streamlit and choose **Run Simulation**.
+Try setting both connection probabilities to 0.10. That removes the preference
+for connecting within the same profession.
 
-```bash
-pip install -r requirements.txt
+## Choose a run
+
+| Command | Walks per person × length | Result |
+| --- | --- | --- |
+| `python -m streamlit run app.py` | 10 × 20 | Interactive comparison and five charts |
+| `python main.py` | 100 × 50 | Classification report and nine PNGs in `outputs/` |
+| `python benchmark.py` | 100 × 50 | Three splits and mean scores, overwriting `benchmark.csv` |
+
+Use `python main.py --output-dir outputs/report` or
+`python benchmark.py --output outputs/repeat.csv` to keep a separate run.
+The dashboard caches scores and charts together in memory. It never reads
+the CLI output directory.
+
+## Reference results
+
+The default CLI run with Python 3.13.2 and the pinned dependencies generated
+300 people and 3,363 connections. Of those connections, 78.09% were within
+a profession. The experiment revealed 60 labels and scored the remaining 240.
+
+| Method | CLI seed 42 | Mean over seeds 7, 21 and 42 |
+| --- | ---: | ---: |
+| Most frequent revealed label | 20.00% | 20.00% |
+| Label propagation | 100.00% | 100.00% |
+| Gibbs posterior mode | 85.83% | 88.06% |
+
+![CLI comparison on the 240 hidden labels](docs/accuracy_comparison.png)
+
+The benchmark holds the graph fixed and changes the mask and sampling seed.
+See the [per-seed CSV](benchmark.csv). The dashboard's shorter walks can
+produce a different score. NetworkX versions can also generate different
+edges from the same seed. This graph has strong community structure, so
+these scores do not predict accuracy on real people.
+
+## Architecture
+
+The three entry points share [simulation.py](linkedin_walker/simulation.py).
+`simulate(Settings(...))` generates a graph. `infer(graph, labels, settings)`
+accepts an existing graph for controlled comparisons. Both return a `Result`
+containing predictions, diagnostics and posterior probabilities.
+
+| Responsibility | Modules in `linkedin_walker/` |
+| --- | --- |
+| Defaults, network generation and label masks | `config.py`, `graph_builder.py`, `dataset.py` |
+| Walks and inference | `random_walker.py`, `gibbs_sampler.py`, `label_propagation.py` |
+| Evaluation and chart rendering | `metrics.py`, `visualizer.py` |
+
+The import paths now start with `linkedin_walker`. For example, use
+`from linkedin_walker.random_walker import RandomWalker`. The scripts at the
+root remain the application entry points. See [the algorithm guide](EXPLANATION.md)
+for masking, sampling, diagnostics and limitations.
+
+## Development
+
+```sh
+python -m pip install ruff==0.17.8
+ruff check .
+ruff format --check .
+python -m unittest discover -s tests -v
 ```
 
-**Dependencies:** `networkx`, `numpy`, `matplotlib`, `scipy`, `scikit-learn`, `tqdm`, `pandas`, `seaborn`
+[GitHub Actions](.github/workflows/ci.yml) checks installation and tests on
+Python 3.10 and 3.13. The Python 3.13 reference job also checks formatting,
+lint and the full CLI chart export. The regression test uses a fixed graph
+to isolate algorithm changes from changes in graph generation.
 
----
-
-## Usage
-
-```bash
-python main.py
-```
-
-The pipeline runs all 9 steps and saves 8 plots to `outputs/`:
-
-| Output File | Description |
-|---|---|
-| `graph_true.png` | True community labels |
-| `graph_gibbs.png` | Gibbs-predicted labels |
-| `graph_lp.png` | Label Propagation labels |
-| `convergence.png` | Label-change rate per Gibbs iteration |
-| `accuracy_comparison.png` | Gibbs vs LP accuracy bar chart |
-| `degree_distribution.png` | Node degree histogram |
-| `confusion_matrix.png` | Per-class confusion heatmap |
-| `posterior_distributions.png` | Posterior label distributions per node |
-
----
-
-## Configuration (`config.py`)
-
-| Parameter | Default | Description |
-|---|---|---|
-| `NUM_NODES` | 300 | Number of users in the graph |
-| `NUM_COMMUNITIES` | 5 | Number of professional communities |
-| `P_IN` | 0.30 | Intra-community edge probability |
-| `P_OUT` | 0.02 | Inter-community edge probability |
-| `KNOWN_LABEL_FRACTION` | 0.20 | Fraction of revealed labels |
-| `GIBBS_ITERATIONS` | 200 | Gibbs sampling iterations |
-| `BURN_IN` | 50 | Burn-in period (discarded samples) |
-| `LP_ALPHA` | 0.85 | Label propagation damping factor |
-
----
-
-## Algorithm — Gibbs Sampling
-
-1. **Bootstrapping**: Initialise unknown nodes by sampling from a distribution based *only* on observed neighbors.
-2. **Burn-in Phase**: Run $B$ iterations where labels are updated but samples are not yet collected.
-3. **Sampling Phase**: Run $S$ iterations, updating labels and incrementing frequency counts for each node.
-4. **Final Assignment**: Assign the label with the highest frequency (mode) after the sampling phase.
-
----
-
-## Per-Class Results (Gibbs Sampler)
-
-| Community | Precision | Recall | F1 |
-|---|---|---|---|
-| Software Engineer | 0.88 | 0.96 | 0.92 |
-| Data Scientist | 0.81 | 0.88 | 0.84 |
-| Product Manager | 0.94 | 0.96 | 0.95 |
-| UX Designer | 1.00 | 0.83 | 0.91 |
-| Business Analyst | 0.94 | 0.92 | 0.93 |
-
----
-
-## Course
-
-**Semester 6 — Artificial Intelligence**
-
-## Reproduce the comparison
-
-Run `python benchmark.py` from the project root. It writes `benchmark.csv`.
-The graph stays fixed (seed 42, 300 synthetic nodes). Seeds 7, 21 and 42
-change the stratified label mask, walks and sampler. Each method sees the
-same 60 revealed labels per run. Accuracy uses only the 240 hidden nodes.
-
-| Method | Mean accuracy |
-| --- | ---: |
-| Most frequent revealed label | 20.00% |
-| Label propagation | 100.00% |
-| Gibbs posterior prediction | 88.06% |
-
-The sampler's final iteration diagnostic describes one draw. The benchmark
-scores its aggregated predictions. These results measure sensitivity to the
-mask and sampling on one strongly clustered graph. They do not estimate
-performance on real LinkedIn data.
+Developed for Semester 6 Artificial Intelligence.

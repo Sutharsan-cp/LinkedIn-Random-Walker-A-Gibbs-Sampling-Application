@@ -1,5 +1,5 @@
 """
-propagation/label_propagation.py
+linkedin_walker/label_propagation.py
 =================================
 Homophily-based Label Propagation (LP) — a classic semi-supervised method.
 
@@ -20,14 +20,10 @@ Homophily weighting:
   in-community edges dominate the neighbourhood signal.
 """
 
-import numpy as np
 import networkx as nx
-from typing import Dict, List, Tuple
-from tqdm import tqdm
+import numpy as np
 
-import sys, os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import config
+from . import config
 
 
 class LabelPropagation:
@@ -47,22 +43,22 @@ class LabelPropagation:
     def __init__(
         self,
         G: nx.Graph,
-        observed_labels: Dict[int, int],
-        unknown_nodes: List[int],
-        num_labels: int  = config.NUM_COMMUNITIES,
-        alpha: float     = config.LP_ALPHA,
-        iterations: int  = config.LP_ITERATIONS,
+        observed_labels: dict[int, int],
+        unknown_nodes: list[int],
+        num_labels: int = config.NUM_COMMUNITIES,
+        alpha: float = config.LP_ALPHA,
+        iterations: int = config.LP_ITERATIONS,
     ):
-        self.G               = G
+        self.G = G
         self.observed_labels = observed_labels
-        self.unknown_nodes   = set(unknown_nodes)
-        self.num_labels      = num_labels
-        self.alpha           = alpha
-        self.iterations      = iterations
+        self.unknown_nodes = set(unknown_nodes)
+        self.num_labels = num_labels
+        self.alpha = alpha
+        self.iterations = iterations
 
-        self.nodes           = sorted(G.nodes())
-        self.n               = len(self.nodes)
-        self.node_to_idx     = {node: i for i, node in enumerate(self.nodes)}
+        self.nodes = sorted(G.nodes())
+        self.n = len(self.nodes)
+        self.node_to_idx = {node: i for i, node in enumerate(self.nodes)}
 
         # Build row-normalised adjacency matrix
         self.A_norm = self._build_normalised_adjacency()
@@ -72,23 +68,20 @@ class LabelPropagation:
 
     # ── Public API ──────────────────────────────────────────────────────────
 
-    def run(self) -> Dict[int, int]:
+    def run(self) -> dict[int, int]:
         """
         Runs label propagation and returns predicted labels for unknown nodes.
         """
-        print(f"\n[LabelPropagation] Running {self.iterations} iterations "
-              f"(α={self.alpha}) …")
 
-        for _ in tqdm(range(self.iterations), desc="Label Propagation"):
+        for _ in range(self.iterations):
             Y_new = self.alpha * (self.A_norm @ self.Y) + (1 - self.alpha) * self.Y0
             # Clamp observed nodes back to one-hot (known labels don't change)
-            for node, label in self.observed_labels.items():
+            for node in self.observed_labels:
                 idx = self.node_to_idx[node]
                 Y_new[idx] = self.Y0[idx]
             delta = np.max(np.abs(Y_new - self.Y))
             self.Y = Y_new
             if delta < 1e-6:
-                print(f"[LabelPropagation] Converged early.")
                 break
 
         # Extract hard labels for unknown nodes
@@ -97,7 +90,6 @@ class LabelPropagation:
             idx = self.node_to_idx[node]
             predicted[node] = int(np.argmax(self.Y[idx]))
 
-        print("[LabelPropagation] Done.")
         return predicted
 
     def get_soft_labels(self, node: int) -> np.ndarray:
@@ -111,10 +103,10 @@ class LabelPropagation:
         """Builds D^(-1) · A, the row-normalised adjacency matrix."""
         A = nx.to_numpy_array(self.G, nodelist=self.nodes)
         degree = A.sum(axis=1, keepdims=True)
-        degree[degree == 0] = 1   # avoid division by zero for isolated nodes
+        degree[degree == 0] = 1  # avoid division by zero for isolated nodes
         return A / degree
 
-    def _init_label_matrix(self) -> Tuple[np.ndarray, np.ndarray]:
+    def _init_label_matrix(self) -> tuple[np.ndarray, np.ndarray]:
         """
         Initialises Y0: one-hot for observed nodes, uniform for unknown.
         Returns (Y0, Y) where Y is the working copy.

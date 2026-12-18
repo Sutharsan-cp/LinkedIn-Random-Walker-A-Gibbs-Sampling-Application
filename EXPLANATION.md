@@ -1,66 +1,63 @@
-# LinkedIn Random Walker – Project Explanation
+# How LinkedIn Random Walker works
 
-## What is this project about?
+## The experiment
 
-Imagine **LinkedIn** as a map of people connected to each other. This project answers:
+Imagine a graph of 300 people with five professions, each assigned to 60
+people. Every pair in the same profession has a 30% chance of connecting.
+For pairs from different professions the probability is 2%. This tendency
+to connect within a group is called **homophily**. The graph is generated
+by a stochastic block model. No LinkedIn accounts or personal data are used.
 
-> **"If you only know the job title of *some* people, can you guess the job title of the rest — just by looking at who they're connected to?"**
+With the default seed and [reference dependencies](constraints-benchmark.txt),
+2,626 of the 3,363 edges join people with the same profession. The simulation
+reveals 12 job titles per community, leaving 240 people to classify. At other
+settings, the number revealed per community is rounded down with a minimum
+of one. The graph generator knows the true labels. The inference rules can
+use only revealed labels, connections and their own current estimates.
 
----
+## Walks and Gibbs sampling
 
-## The 3 Big Ideas
+1. Start a series of random walks from each person. Each step chooses a
+   neighbor uniformly. A walk stops at an isolated node. Count visits to
+   people whose job titles are revealed, excluding the starting position.
+2. Initialize each hidden job by sampling from the distribution of observed
+   neighbors' titles, adding one count per profession. Without observed
+   neighbors this distribution is uniform.
+3. Visit hidden people in a new random order on each iteration. Compute two
+   smoothed distributions over professions. One uses the current labels of
+   direct neighbors. The other uses the fixed walk counts. For each profession,
+   take the square root of the product of its two probabilities. Normalize
+   these weights, draw a label and update it immediately.
+4. Discard the burn-in iterations. For each person choose the most frequent
+   retained label. Ties go to the lowest label index. The default run retains
+   150 of 200 draws. At the dashboard minimum of 50 iterations, it retains 25.
 
-### 1. The Graph (LinkedIn Network)
-- Every **node** = a LinkedIn user
-- Every **edge** = a connection between two users
-- Each user has a **profession** (label): Software Engineer, Data Scientist, Product Manager, UX Designer, Business Analyst
+The diagnostics chart shows accuracy for individual draws. The final score
+uses the per-person vote over retained draws. Entropy describes how spread
+out those votes are. Before sampling begins the chart uses maximum entropy
+as a placeholder. The change rate alone cannot establish convergence.
 
-### 2. Homophily — *"birds of a feather flock together"*
-- People tend to connect with others **in the same profession**
-- A Software Engineer is more likely to connect with other Software Engineers than with UX Designers
-- This is the key property the algorithm exploits
+## Baselines
 
-### 3. Gibbs Sampling — the AI part
-- We **hide 80% of the labels** (pretend we don't know most people's jobs)
-- Gibbs Sampling **guesses each person's job** by looking at their neighbors:
-  > *"Most of my connections are Data Scientists → I'm probably a Data Scientist too"*
-- It repeats this thousands of times, and the **most frequent guess wins**
-- This is a type of **MCMC (Markov Chain Monte Carlo)** — a probabilistic AI technique
+**Label propagation** starts with each revealed profession fixed and an
+equal weight for each possible hidden profession. Each round mixes the
+average neighbor weights (85%) with the starting weights (15%). Revealed
+rows are reset after every round. The algorithm stops after 100 rounds or
+when the largest absolute change falls below 0.000001. The largest final
+weight determines each prediction.
 
----
+**Majority vote** assigns every hidden person the most frequent revealed
+profession. In the balanced default split every profession ties, so any
+one constant choice scores 20%.
 
-## The 9-Step Pipeline
+## Reading the results
 
-```
-Build Graph → Compute Stats → Hide 80% of Labels
-     → Random Walk → Gibbs Sampling → Label Propagation
-          → Evaluate → Plot Results → Print Report
-```
+The reference CLI run correctly classifies 206 of 240 hidden people with
+Gibbs sampling and 240 of 240 with label propagation. The network was
+designed to have distinct communities. Lowering the within-group probability
+toward the across-group probability makes the graph less informative.
 
-| Step | What happens |
-|---|---|
-| **Build Graph** | Creates 300 fake LinkedIn users in 5 professions |
-| **Homophily check** | Verifies that 78% of connections are within the same profession |
-| **Hide labels** | Hides job titles for 240/300 people |
-| **Random Walker** | "Walks" through the network to learn neighborhood patterns |
-| **Gibbs Sampler** | Guesses the 240 hidden jobs using MCMC |
-| **Label Propagation** | A simpler baseline method that also tries to guess the labels |
-| **Evaluation** | Checks how accurate the guesses were |
-| **Visualizations** | Saves 8 charts (graph plots, accuracy bar charts, etc.) |
-
----
-
-## Results
-
-| Method | Accuracy |
-|---|---|
-| **Gibbs Sampling** (core AI) | **86.25%** |
-| Label Propagation (baseline) | 79.58% |
-
-The Gibbs Sampler correctly guessed the profession of **218 out of 240 hidden people**, just from looking at who they're connected to!
-
----
-
-## In One Sentence
-
-> **This project simulates a LinkedIn network and uses a probabilistic AI algorithm (Gibbs Sampling) to figure out people's job titles by looking at who they're friends with — because similar professionals tend to connect.**
+The [benchmark](benchmark.csv) keeps the network fixed while varying the
+label mask, random walks and Gibbs draws. To measure variation across
+networks, generate a separate graph for each graph seed and compare both
+methods on identical masks within each graph.
